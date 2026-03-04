@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -148,8 +148,8 @@ function loadState() {
 }
 
 function App() {
-  const [now, setNow] = useState(() => new Date());
-  const today = getDateKey(now);
+  const [today, setToday] = useState(() => getDateKey(new Date()));
+  const todayRef = useRef(today);
   const [state, setState] = useState<LearningState>(() => {
     const loaded = loadState();
     if (loaded.dayProgress[today]) {
@@ -175,38 +175,46 @@ function App() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setNow(new Date());
+      const currentDate = new Date();
+      const nextToday = getDateKey(currentDate);
+
+      if (nextToday === todayRef.current) {
+        return;
+      }
+
+      todayRef.current = nextToday;
+      setToday(nextToday);
+      setState((prevState) => {
+        if (prevState.dayProgress[nextToday]) {
+          return prevState;
+        }
+
+        const nextState: LearningState = {
+          ...prevState,
+          dayProgress: {
+            ...prevState.dayProgress,
+            [nextToday]: createDayProgress(
+              currentDate,
+              prevState.learnedWordIds,
+            ),
+          },
+        };
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+        return nextState;
+      });
+
+      setDailyQuizStarted(false);
+      setDailyQuizOrder([]);
+      setInputAnswer("");
+      setFeedback(null);
+      setReviewSession(null);
     }, 30000);
 
     return () => {
       window.clearInterval(timer);
     };
   }, []);
-
-  useEffect(() => {
-    setState((prevState) => {
-      if (prevState.dayProgress[today]) {
-        return prevState;
-      }
-
-      const nextState: LearningState = {
-        ...prevState,
-        dayProgress: {
-          ...prevState.dayProgress,
-          [today]: createDayProgress(new Date(), prevState.learnedWordIds),
-        },
-      };
-
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-      return nextState;
-    });
-
-    setDailyQuizStarted(false);
-    setDailyQuizOrder([]);
-    setInputAnswer("");
-    setFeedback(null);
-    setReviewSession(null);
-  }, [today]);
 
   const todayProgress = state.dayProgress[today];
   const isTodayCompleted = Boolean(todayProgress?.completedAt);
